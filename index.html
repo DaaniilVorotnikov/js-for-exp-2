@@ -2,113 +2,95 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Web Worker - фоновая обработка без фризов</title>
+    <title>Вэб-воркеры</title>
     <style>
-        body {
-            font-family: system-ui, -apple-system, sans-serif;
-            padding: 2rem;
-            text-align: center;
-        }
-
-        button {
-            font-size: 1.2rem;
-            padding: 0.5rem 1.5rem;
-            background-color: #064b43;
-            color: white;
-            border: none;
-            border-radius: 2rem;
-            cursor: pointer;
-            transition: 0.2s;
-            margin-bottom: 2rem;
-        }
-        button:hover {
-            background-color: #0a6b5f;
-        }
-        @keyframes spinner {
-            0% {
-                transform: scale(0.1) rotate(0deg);
-                fill: currentColor;
-            }
-            33% {
-                transform: scale(1) rotate(150deg);
-                fill: transparent;
-            }
-            66% {
-                transform: scale(1) rotate(210deg);
-                fill: transparent;
-            }
-            100% {
-                transform: scale(0.1) rotate(360deg);
-                fill: currentColor;
-            }
-        }
-
+        body { font-family: sans-serif; padding: 2rem; text-align: center; }
+        button { font-size: 1rem; margin: 0.5rem; padding: 0.5rem 1rem; }
         .spinner {
-            animation: spinner 1.5s infinite linear;
-            color: rgb(6, 75, 67);
+            animation: spin 1.5s infinite linear;
             width: 64px;
             height: 56px;
             margin: 1rem auto;
+            color: #064b43;
         }
-        
-        #result {
-            margin-top: 2rem;
-            padding: 1rem;
-            background: #f0f0f0;
-            border-radius: 1rem;
-            font-family: monospace;
-            font-size: 1.2rem;
-            word-break: break-word;
+        @keyframes spin {
+            0% { transform: scale(0.1) rotate(0deg); fill: currentColor; }
+            33% { transform: scale(1) rotate(150deg); fill: transparent; }
+            66% { transform: scale(1) rotate(210deg); fill: transparent; }
+            100% { transform: scale(0.1) rotate(360deg); fill: currentColor; }
         }
+        #result { margin-top: 1rem; padding: 1rem; background: #f0f0f0; border-radius: 8px; }
     </style>
 </head>
 <body>
 
-<button id="start">Start!</button>
+<button id="start-end">Вычислить и умереть</button>
+<button id="start-reuse">Вычислить и переиспользовать</button>
 
 <div>
-    <svg xmlns="http://www.w3.org/2000/svg" width="64" height="56" fill="none" class="spinner">
-        <path 
-            stroke="currentColor" 
-            stroke-width="4" 
-            d="M3.464 30a4 4 0 0 1 0-4L16 4.287a4 4 0 0 1 3.464-2h25.072a4 4 0 0 1 3.464 2L60.536 26a4 4 0 0 1 0 4L48 51.713a4 4 0 0 1-3.464 2H19.464a4 4 0 0 1-3.464-2L3.464 30Z"
-        />
+    <svg class="spinner" xmlns="http://www.w3.org/2000/svg" width="64" height="56" fill="none">
+        <path stroke="currentColor" stroke-width="4" d="M3.464 30a4 4 0 0 1 0-4L16 4.287a4 4 0 0 1 3.464-2h25.072a4 4 0 0 1 3.464 2L60.536 26a4 4 0 0 1 0 4L48 51.713a4 4 0 0 1-3.464 2H19.464a4 4 0 0 1-3.464-2L3.464 30Z"/>
     </svg>
 </div>
 
-<div id="result">
-    Результат появится здесь после расчёта в воркере...
-</div>
+<div id="result">Результат появится здесь</div>
 
 <script>
-    let currentWorker = null;
-    document.getElementById('start')
-    .addEventListener('click', () => {
-        const resultDiv = document.getElementById('result');
-        resultDiv.innerHTML = 'Вычисление запущено (≈3 сек). Анимация НЕ фризится!';
-        if (currentWorker) {
-            currentWorker.terminate();
-        }
+    let persistentWorker = null;
+    const resultDiv = document.getElementById('result');
 
+    const bc = new BroadcastChannel("test_channel1");
+    bc.onmessage = (evt) => {
+        const data = evt.data;
+        console.log('Получен результат от воркера:', data.id);
+        resultDiv.innerText = `Результат от воркера: ${data.result}`;
+        };
+
+    const bc2 = new BroadcastChannel("test_channel2");
+    bc2.onmessage = (evt) => {
+        const data = evt.data;
+        console.log('ID:', data.id);
+        if (data.type === 'ready') {
+            workerReady = true;
+            bc2.postMessage('calculate');
+        
+        } else if (data.type === 'result') {
+            resultDiv.innerText = 'Результат от воркера: ' + data.result;
+        }
+    };
+
+    function getWorker() {
+        if (persistentWorker === null && window.Worker) {
+            workerReady = false;
+            persistentWorker = new Worker('./thread2.js');
+            persistentWorker.onerror = (err) => {
+                resultDiv.innerText = 'Ошибка воркера';
+                persistentWorker.terminate();
+                persistentWorker = null;
+                workerReady = false;
+            };
+        }
+        return persistentWorker;
+    }  
+
+ 
+    document.getElementById('start-end').addEventListener('click', () => {
         if (window.Worker) {
-            currentWorker = new Worker('./thread.js');
-            currentWorker.onmessage = (event) => {
-                const data = event.data;
-                resultDiv.innerHTML = `Результат вычисления: <strong>${data}</strong><br><small>Задача выполнена в фоновом потоке, UI не блокировался.</small>`;
-                currentWorker.terminate();
-                currentWorker = null;
-            };
-            currentWorker.onerror = (error) => {
-                resultDiv.innerHTML = `Ошибка: ${error.message}`;
-                currentWorker.terminate();
-                currentWorker = null;
-            };
-        } 
-        else {
-            resultDiv.innerHTML = 'Ваш браузер не поддерживает Web Workers.';
+            const thread = new Worker("./thread1.js");
         }
     });
+
+    document.getElementById('start-reuse').addEventListener('click', () => {
+        const worker = getWorker();
+        if (!worker) {
+            resultDiv.innerText = 'Web Workers не поддерживаются';
+            return;
+        }
+        bc2.postMessage('calculate' );
+    });
+
+
+
 </script>
 </body>
 </html>
