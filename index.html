@@ -24,8 +24,7 @@
 </head>
 <body>
 
-<button id="start-end">Вычислить и умереть</button>
-<button id="start-reuse">Вычислить и переиспользовать</button>
+<button id="start">Вычислить</button>
 
 <div>
     <svg class="spinner" xmlns="http://www.w3.org/2000/svg" width="64" height="56" fill="none">
@@ -36,61 +35,38 @@
 <div id="result">Результат появится здесь</div>
 
 <script>
-    let persistentWorker = null;
+    let worker = null;
+    const startBtn = document.getElementById('start');
     const resultDiv = document.getElementById('result');
+    const spinner = document.querySelector('.spinner');
 
-    const bc = new BroadcastChannel("test_channel1");
-    bc.onmessage = (evt) => {
-        const data = evt.data;
-        console.log('Получен результат от воркера:', data.id);
-        resultDiv.innerText = `Результат от воркера: ${data.result}`;
-        };
 
-    const bc2 = new BroadcastChannel("test_channel2");
-    bc2.onmessage = (evt) => {
-        const data = evt.data;
-        console.log('ID:', data.id);
-        if (data.type === 'ready') {
-            workerReady = true;
-            bc2.postMessage('calculate');
-        
-        } else if (data.type === 'result') {
-            resultDiv.innerText = 'Результат от воркера: ' + data.result;
-        }
-    };
+    function showResult(text) {
+        resultDiv.innerHTML = text;
+    }
 
-    function getWorker() {
-        if (persistentWorker === null && window.Worker) {
-            workerReady = false;
-            persistentWorker = new Worker('./thread2.js');
-            persistentWorker.onerror = (err) => {
-                resultDiv.innerText = 'Ошибка воркера';
-                persistentWorker.terminate();
-                persistentWorker = null;
-                workerReady = false;
-            };
-        }
-        return persistentWorker;
-    }  
-
- 
-    document.getElementById('start-end').addEventListener('click', () => {
-        if (window.Worker) {
-            const thread = new Worker("./thread1.js");
-        }
-    });
-
-    document.getElementById('start-reuse').addEventListener('click', () => {
-        const worker = getWorker();
-        if (!worker) {
-            resultDiv.innerText = 'Web Workers не поддерживаются';
+    startBtn.addEventListener('click', () => {
+        if (!window.Worker) {
+            showResult('Ваш браузер не поддерживает Web Workers');
             return;
         }
-        bc2.postMessage('calculate' );
+        if (worker) {
+            worker.terminate()
+        };
+        showResult('Вычисление...');
+        worker = new Worker('./thread1.js');
+        worker.onmessage = (e) => {
+            showResult('Результат: ' + e.data);
+            worker.terminate();
+            worker = null;
+        };
+        worker.onerror = (err) => {
+            showResult('Ошибка: ' + err.message);
+            worker.terminate();
+            worker = null;
+        };
+        worker.postMessage({ timeout: 500 });
     });
-
-
-
 </script>
 </body>
 </html>
