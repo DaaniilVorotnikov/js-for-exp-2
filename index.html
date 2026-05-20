@@ -24,7 +24,9 @@
 </head>
 <body>
 
-<button id="start">Вычислить</button>
+<button id="start">Пересчет</button>
+<button id="unregister">Уничтожить воркер</button>
+<button id="register">Зарегистрировать воркер</button>
 
 <div>
     <svg class="spinner" xmlns="http://www.w3.org/2000/svg" width="64" height="56" fill="none">
@@ -32,41 +34,96 @@
     </svg>
 </div>
 
+<div id="status">Cтатус</div>
 <div id="result">Результат появится здесь</div>
 
 <script>
-    let worker = null;
-    const startBtn = document.getElementById('start');
-    const resultDiv = document.getElementById('result');
-    const spinner = document.querySelector('.spinner');
-
-
-    function showResult(text) {
-        resultDiv.innerHTML = text;
-    }
-
-    startBtn.addEventListener('click', () => {
-        if (!window.Worker) {
-            showResult('Ваш браузер не поддерживает Web Workers');
-            return;
+   const getServiceWorker = async (scriptURL, options) => {
+       if ("serviceWorker" in navigator) {
+           try {
+               let registration = await navigator.serviceWorker.getRegistration();
+               if (!registration) {
+                   registration = await navigator.serviceWorker.register(scriptURL, options);
+                   await navigator.serviceWorker.ready;
+               }
+               return {
+                   registration: registration,
+                   container: navigator.serviceWorker,
+                   controller: registration.active,
+                   addEventListener: navigator.serviceWorker.addEventListener.bind(navigator.serviceWorker),
+                   postMessage: registration.active.postMessage.bind(registration.active)
+               };
+           } catch (error) {
+               console.error(`Registration failed with ${error}`);
+           }
+       } else {
+             console.warn('Service Worker не поддерживается');
+             return null;
         }
-        if (worker) {
-            worker.terminate()
-        };
-        showResult('Вычисление...');
-        worker = new Worker('./thread1.js');
-        worker.onmessage = (e) => {
-            showResult('Результат: ' + e.data);
-            worker.terminate();
-            worker = null;
-        };
-        worker.onerror = (err) => {
-            showResult('Ошибка: ' + err.message);
-            worker.terminate();
-            worker = null;
-        };
-        worker.postMessage({ timeout: 500 });
-    });
+   }
+ 
+  document.getElementById('register').addEventListener('click', async () => {
+       const serviceWorker = await getServiceWorker("./thread.js", { scope: "./" });
+       if (!serviceWorker) {
+           document.getElementById('status').innerHTML  = `Не удалось зарегистрировать Service-worker`
+           return;
+       } else {
+           document.getElementById('status').innerHTML = 'Service Worker активен и контролирует эту вкладку.'
+           console.log(serviceWorker)
+           serviceWorker.postMessage({type:'GET_CACHED', payload: { timeout: 200 }  })
+       }
+
+       
+       serviceWorker.addEventListener('message', (event) => {
+                const { type, payload } = event.data;
+                if (type === 'RESULT') {
+                   document.getElementById('result').innerHTML  = `${payload}`
+                } else if (type === 'UNREGISTERED') {
+                    console.log(serviceWorker)
+                    window.location.reload();
+                }
+            });
+    
+        document.getElementById('start').addEventListener('click', () => {
+            serviceWorker.postMessage({ type: 'RECALCULATE', payload: { timeout: 200 } });
+        });
+
+        document.getElementById('unregister').addEventListener('click', async () => {
+            serviceWorker.postMessage({ type: 'UNREGISTER' });
+        });
+
+   })
+//    (async () => {
+//        const serviceWorker = await getServiceWorker("./thread.js", { scope: "./" });
+//        if (!serviceWorker) {
+//            document.getElementById('status').innerHTML  = `Не удалось зарегистрировать Service-worker`
+//            return;
+//        } else {
+//            document.getElementById('status').innerHTML = 'Service Worker активен и контролирует эту вкладку.'
+//            console.log(serviceWorker)
+//            serviceWorker.postMessage({type:'GET_CACHED', payload: { timeout: 200 }  })
+//        }
+
+       
+//        serviceWorker.addEventListener('message', (event) => {
+//                 const { type, payload } = event.data;
+//                 if (type === 'RESULT') {
+//                    document.getElementById('result').innerHTML  = `${payload}`
+//                 } else if (type === 'UNREGISTERED') {
+//                     console.log(serviceWorker)
+//                     // window.location.reload();
+//                 }
+//             });
+    
+//         document.getElementById('start').addEventListener('click', () => {
+//             serviceWorker.postMessage({ type: 'RECALCULATE', payload: { timeout: 200 } });
+//         });
+
+//         document.getElementById('unregister').addEventListener('click', async () => {
+//             serviceWorker.postMessage({ type: 'UNREGISTER' });
+//         });
+
+//    })();
 </script>
 </body>
 </html>
