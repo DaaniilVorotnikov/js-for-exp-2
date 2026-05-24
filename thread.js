@@ -16,7 +16,6 @@ function slowFunction(timeout) {
 
  
 const recalculate = (timeout) => {
-    console.log(timeout)
     cache.result = slowFunction(timeout);
     return cache.result;
 }
@@ -39,7 +38,6 @@ const broadcast = async (msg) => {
 }
  
 self.addEventListener('message', async (evt) => {
-    evt.waitUntil(self.clients.claim());
     console.log(evt)
 
     const { type, payload = {} } = evt.data;
@@ -87,7 +85,9 @@ self.addEventListener('message', async (evt) => {
   self.skipWaiting();
 });
 
-self.addEventListener('activate', async (event) => {
-  await self.clients.claim();
-  console.log('Контроль над всеми вкладками установлен');
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    await self.clients.claim();
+    console.log('Контроль над всеми вкладками установлен');
+  })());
 });

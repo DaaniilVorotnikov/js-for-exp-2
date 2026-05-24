@@ -61,69 +61,64 @@
              return null;
         }
    }
- 
-  document.getElementById('register').addEventListener('click', async () => {
-       const serviceWorker = await getServiceWorker("./thread.js", { scope: "./" });
-       if (!serviceWorker) {
-           document.getElementById('status').innerHTML  = `Не удалось зарегистрировать Service-worker`
+
+   let serviceWorker = null;
+
+   // Получаем элементы один раз
+   const statusEl = document.getElementById('status');
+   const resultEl = document.getElementById('result');
+   const startBtn = document.getElementById('start');
+   const unregisterBtn = document.getElementById('unregister');
+   const registerBtn = document.getElementById('register');
+
+   const initServiceWorker = async () => {
+       if (serviceWorker) return;
+
+       const sw = await getServiceWorker("./thread.js", { scope: "./" });
+       if (!sw) {
+           statusEl.innerHTML = 'Не удалось зарегистрировать Service-worker';
            return;
-       } else {
-           document.getElementById('status').innerHTML = 'Service Worker активен и контролирует эту вкладку.'
-           console.log(serviceWorker)
-           serviceWorker.postMessage({type:'GET_CACHED', payload: { timeout: 200 }  })
        }
 
-       
-       serviceWorker.addEventListener('message', (event) => {
-                const { type, payload } = event.data;
-                if (type === 'RESULT') {
-                   document.getElementById('result').innerHTML  = `${payload}`
-                } else if (type === 'UNREGISTERED') {
-                    console.log(serviceWorker)
-                    window.location.reload();
-                }
-            });
-    
-        document.getElementById('start').addEventListener('click', () => {
-            serviceWorker.postMessage({ type: 'RECALCULATE', payload: { timeout: 200 } });
-        });
+       serviceWorker = sw;
+       statusEl.innerHTML = 'Service Worker активен и контролирует эту вкладку.';
 
-        document.getElementById('unregister').addEventListener('click', async () => {
-            serviceWorker.postMessage({ type: 'UNREGISTER' });
-        });
+       // Запрашиваем кеш сразу после регистрации
+       serviceWorker.postMessage({ type: 'GET_CACHED', payload: { timeout: 200 } });
+   };
 
-   })
-//    (async () => {
-//        const serviceWorker = await getServiceWorker("./thread.js", { scope: "./" });
-//        if (!serviceWorker) {
-//            document.getElementById('status').innerHTML  = `Не удалось зарегистрировать Service-worker`
-//            return;
-//        } else {
-//            document.getElementById('status').innerHTML = 'Service Worker активен и контролирует эту вкладку.'
-//            console.log(serviceWorker)
-//            serviceWorker.postMessage({type:'GET_CACHED', payload: { timeout: 200 }  })
-//        }
+   // Слушатель сообщений от воркера — регистрируется один раз
+   navigator.serviceWorker.addEventListener('message', (event) => {
+       const { type, payload } = event.data;
+       if (type === 'RESULT') {
+           resultEl.innerHTML = `${payload}`;
+       } else if (type === 'UNREGISTERED') {
+           serviceWorker = null;
+           window.location.reload();
+       }
+   });
 
-       
-//        serviceWorker.addEventListener('message', (event) => {
-//                 const { type, payload } = event.data;
-//                 if (type === 'RESULT') {
-//                    document.getElementById('result').innerHTML  = `${payload}`
-//                 } else if (type === 'UNREGISTERED') {
-//                     console.log(serviceWorker)
-//                     // window.location.reload();
-//                 }
-//             });
-    
-//         document.getElementById('start').addEventListener('click', () => {
-//             serviceWorker.postMessage({ type: 'RECALCULATE', payload: { timeout: 200 } });
-//         });
+   // Обработчики кнопок — регистрируются один раз
+   startBtn.addEventListener('click', () => {
+       if (serviceWorker) {
+           serviceWorker.postMessage({ type: 'RECALCULATE', payload: { timeout: 200 } });
+       }
+   });
 
-//         document.getElementById('unregister').addEventListener('click', async () => {
-//             serviceWorker.postMessage({ type: 'UNREGISTER' });
-//         });
+   unregisterBtn.addEventListener('click', async () => {
+       if (serviceWorker) {
+           serviceWorker.postMessage({ type: 'UNREGISTER' });
+       }
+   });
 
-//    })();
+   registerBtn.addEventListener('click', async () => {
+       await initServiceWorker();
+   });
+
+   // Автоматическая регистрация при загрузке страницы
+   (async () => {
+       await initServiceWorker();
+   })();
 </script>
 </body>
 </html>
