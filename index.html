@@ -37,6 +37,7 @@
 
 <script>
     let persistentWorker = null;
+    let workerReady = false;
     const resultDiv = document.getElementById('result');
 
     const bc = new BroadcastChannel("test_channel1");
@@ -77,6 +78,11 @@
     document.getElementById('start-end').addEventListener('click', () => {
         if (window.Worker) {
             const thread = new Worker("./thread1.js");
+            thread.onmessage = (evt) => {
+                const data = evt.data;
+                console.log('Получен результат от воркера:', data.id);
+                resultDiv.innerText = `Результат от воркера: ${data.result}`;
+            };
         }
     });
 
